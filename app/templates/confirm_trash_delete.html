@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+    <h1>Delete permanently?</h1>
+    <p>"{{ snippet.title }}" will be permanently deleted. This cannot be undone.</p>
+</div>
+<div class="trash-actions">
+    <form method="POST" action="{{ url_for('main.delete_trashed_snippet', id=snippet._id) }}">
+        <button type="submit" class="btn-delete-confirm">Delete permanently</button>
+    </form>
+    <a href="{{ url_for('main.trash') }}" class="btn-cancel">Cancel</a>
+</div>
+{% endblock %}

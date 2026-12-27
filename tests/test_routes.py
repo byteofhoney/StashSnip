@@ -58,8 +58,13 @@ class FakeSnippetsCollection:
         self.documents.append(document)
 
     def delete_one(self, filters):
-        target_id = filters.get("_id")
-        self.documents = [document for document in self.documents if document["_id"] != target_id]
+        from types import SimpleNamespace
+
+        for index, document in enumerate(self.documents):
+            if self.matches(document, filters):
+                del self.documents[index]
+                return SimpleNamespace(deleted_count=1)
+        return SimpleNamespace(deleted_count=0)
 
     def update_one(self, filters, update):
         document = self.find_one(filters)
@@ -378,3 +383,53 @@ def test_export_markdown_handles_empty_state(client, fake_collection):
     response = client.get("/export/markdown")
     assert response.status_code == 200
     assert b"No snippets found" in response.data
+
+def test_trash_lists_only_deleted_snippets(client, fake_collection):
+    active = make_test_snippet(1)
+    deleted = make_test_snippet(2)
+    deleted.update(deleted=True, deleted_at=datetime(2024, 2, 1, tzinfo=UTC))
+    legacy = make_test_snippet(3)
+    del legacy["deleted"]
+    fake_collection.documents = [active, deleted, legacy]
+
+    response = client.get("/trash")
+    assert response.status_code == 200
+    assert b"Snippet 02" in response.data
+    assert b"Deleted on 2024-02-01" in response.data
+    assert b"Snippet 01" not in response.data
+    assert b"Snippet 03" not in response.data
+
+
+def test_trash_empty_and_restore(client, fake_collection):
+    snippet = make_test_snippet(1)
+    snippet.update(deleted=True, deleted_at=datetime(2024, 2, 1, tzinfo=UTC))
+    fake_collection.documents = [snippet]
+
+    assert client.post(f"/restore/{snippet['_id']}").status_code == 302
+    assert b"Trash is empty" in client.get("/trash").data
+    assert b"Snippet 01" in client.get("/").data
+
+
+def test_trash_permanent_delete_requires_confirmation(client, fake_collection):
+    snippet = make_test_snippet(1)
+    snippet.update(deleted=True, deleted_at=datetime(2024, 2, 1, tzinfo=UTC))
+    fake_collection.documents = [snippet]
+    path = f"/trash/{snippet['_id']}/delete"
+
+    response = client.get(path)
+    assert response.status_code == 200
+    assert b"cannot be undone" in response.data
+    assert len(fake_collection.documents) == 1
+    assert client.post(path).status_code == 302
+    assert fake_collection.documents == []
+    assert client.post(path).status_code == 404
+
+
+def test_trash_cannot_delete_active_or_unknown_snippets(client, fake_collection):
+    snippet = make_test_snippet(1)
+    fake_collection.documents = [snippet]
+    path = f"/trash/{snippet['_id']}/delete"
+    assert client.get(path).status_code == 404
+    assert client.post(path).status_code == 404
+    assert client.post("/trash/not-an-id/delete").status_code == 404
+    assert len(fake_collection.documents) == 1
