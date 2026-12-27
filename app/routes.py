@@ -137,6 +137,31 @@ def delete_snippet(id):
     return redirect(url_for("main.index"))
 
 
+@main.route("/trash")
+def trash():
+    snippets = list(
+        snippets_collection.find({"deleted": True}).sort("deleted_at", -1)
+    )
+    return render_template("trash.html", snippets=snippets)
+
+
+@main.route("/trash/<id>/delete", methods=["GET", "POST"])
+def delete_trashed_snippet(id):
+    if not ObjectId.is_valid(id):
+        return render_template("404.html"), 404
+    filters = {"_id": ObjectId(id), "deleted": True}
+    snippet = snippets_collection.find_one(filters)
+    if not snippet:
+        return render_template("404.html"), 404
+    if request.method == "POST":
+        result = snippets_collection.delete_one(filters)
+        if not result.deleted_count:
+            return render_template("404.html"), 404
+        flash("Snip permanently deleted.", "success")
+        return redirect(url_for("main.trash"))
+    return render_template("confirm_trash_delete.html", snippet=snippet)
+
+
 @main.route("/restore/<id>", methods=["POST"])
 def restore_snippet(id):
     snippets_collection.update_one(

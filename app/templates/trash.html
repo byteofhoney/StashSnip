@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+    <h1>Trash</h1>
+    <p>Restore deleted snips or remove them permanently.</p>
+</div>
+{% if snippets %}
+<div class="snippets-grid">
+    {% for snippet in snippets %}
+    <div class="snippet-card">
+        <div class="card-header">
+            <span class="language-badge">{{ snippet.language }}</span>
+            <strong class="card-title">{{ snippet.title }}</strong>
+        </div>
+        <p class="card-description">
+            {% if snippet.deleted_at %}Deleted on {{ snippet.deleted_at.strftime('%Y-%m-%d %H:%M') }}{% else %}Deletion date unavailable{% endif %}
+        </p>
+        <div class="trash-actions">
+            <form method="POST" action="{{ url_for('main.restore_snippet', id=snippet._id) }}">
+                <button type="submit" class="trash-restore">Restore</button>
+            </form>
+            <a href="{{ url_for('main.delete_trashed_snippet', id=snippet._id) }}" class="btn-cancel">Delete permanently</a>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state"><p>Trash is empty.</p></div>
+{% endif %}
+<a href="{{ url_for('main.index') }}">Back to snips</a>
+{% endblock %}
